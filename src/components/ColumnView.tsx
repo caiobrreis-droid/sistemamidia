@@ -62,7 +62,7 @@ export function ColumnView({ column, cards, total, members, onOpen, onQuickAdd }
       <div ref={setNodeRef} className="scroll-thin min-h-24 flex-1 space-y-2.5 overflow-y-auto px-2.5 pb-2.5">
         <SortableContext items={cards.map((c) => c.id)} strategy={verticalListSortingStrategy}>
           {cards.map((c) => (
-            <SortableCard key={c.id} card={c} members={members} done={done} onOpen={onOpen} />
+            <SortableCard key={c.id} card={c} members={members} done={done} columnId={column.id} onOpen={onOpen} />
           ))}
         </SortableContext>
 

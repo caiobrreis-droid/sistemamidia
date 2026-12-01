@@ -1,7 +1,7 @@
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import clsx from 'clsx'
-import { AlignLeft, CheckSquare, Clock, Flame, MessageCircle } from 'lucide-react'
+import { AlignLeft, CheckCircle2, CheckSquare, Clock, Flame, MessageCircle, Mic, Paperclip, Pencil } from 'lucide-react'
 import type { Card, Member } from '../types'
 import { formatosOf, MANDATOS } from '../data/constants'
 import { DUE_STYLES, dueStatus, formatRange } from '../utils'
@@ -12,6 +12,8 @@ interface Props {
   card: Card
   members: Member[]
   done: boolean
+  /** Column the card sits in (for the "ajuste pedido" marker). */
+  columnId?: string
   onOpen: (id: string) => void
 }
 
@@ -30,11 +32,16 @@ export function SortableCard(props: Props) {
   )
 }
 
-export function CardTile({ card, members, done, onOpen, overlay }: Props & { overlay?: boolean }) {
+export function CardTile({ card, members, done, columnId, onOpen, overlay }: Props & { overlay?: boolean }) {
   const m = MANDATOS[card.mandato]
   const status = dueStatus(card.due, done, card.dueTime)
   const checked = card.checklist.filter((i) => i.done).length
   const assignees = members.filter((mb) => card.memberIds.includes(mb.id))
+  const files = card.attachments?.filter((a) => !a.voice).length ?? 0
+  const voice = card.attachments?.some((a) => a.voice)
+  const lastReview = [...card.comments].reverse().find((c) => c.review)
+  const needsFix = columnId === 'executar' && lastReview?.review === 'changes'
+  const published = (card.postUrls?.length ?? 0) > 0
 
   return (
     <article
@@ -71,6 +78,11 @@ export function CardTile({ card, members, done, onOpen, overlay }: Props & { ove
               +{formatosOf(card).length - 2}
             </span>
           )}
+          {needsFix && (
+            <span title={lastReview?.text} className="inline-flex items-center gap-1 rounded-full bg-amber-400 px-2 py-0.5 text-[10.5px] font-semibold text-[#0b0d12]">
+              <Pencil className="size-3" /> Ajuste pedido
+            </span>
+          )}
           {card.prioridade === 'alta' && (
             <span className="inline-flex items-center gap-1 rounded-full bg-rose-600 px-2 py-0.5 text-[10.5px] font-semibold text-[#fff]">
               <Flame className="size-3" /> Urgente
@@ -89,6 +101,14 @@ export function CardTile({ card, members, done, onOpen, overlay }: Props & { ove
               </span>
             )}
             {plainText(card.description) && <AlignLeft className="size-3.5" aria-label="Tem descrição" />}
+            {voice && <Mic className="size-3.5" aria-label="Tem áudio" />}
+            {files > 0 && (
+              <span className="inline-flex items-center gap-1 tabular-nums">
+                <Paperclip className="size-3.5" />
+                {files}
+              </span>
+            )}
+            {published && <CheckCircle2 className="size-3.5 text-emerald-400" aria-label="Publicado" />}
             {card.comments.length > 0 && (
               <span className="inline-flex items-center gap-1 tabular-nums">
                 <MessageCircle className="size-3.5" />

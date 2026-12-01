@@ -28,6 +28,9 @@ const FIELDS = [
   ['dueTime', 'o horário'],
   ['memberIds', 'os responsáveis'],
   ['checklist', 'o checklist'],
+  ['caption', 'a legenda'],
+  ['links', 'os links'],
+  ['postUrls', 'o link da publicação'],
   ['cover', 'a capa'],
   ['coverTheme', 'a capa'],
 ]

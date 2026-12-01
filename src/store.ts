@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import type { BoardState, Card } from './types'
-import { api, CLIENT_ID } from './api'
+import { api, CLIENT_ID, type Review } from './api'
 
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4)
 
 export type Action =
   /** `local: true` only updates the screen (used while dragging); the final drop is persisted. */
-  | { type: 'move'; cardId: string; toColumn: string; toIndex: number; local?: boolean }
+  | { type: 'move'; cardId: string; toColumn: string; toIndex: number; local?: boolean; review?: Review }
   | { type: 'add'; columnId: string; card: Card }
   | { type: 'update'; card: Card }
   | { type: 'remove'; cardId: string }
@@ -59,7 +59,8 @@ export function useBoard(onError: (msg: string) => void) {
     try {
       const fresh = await api.board()
       // Keep local edits that are still waiting to be saved.
-      for (const [id, p] of pending.current) if (fresh.cards[id]) fresh.cards[id] = p.card
+      // Attachments always come from the server (they aren't part of the edit).
+      for (const [id, p] of pending.current) if (fresh.cards[id]) fresh.cards[id] = { ...p.card, attachments: fresh.cards[id].attachments }
       raw({ type: 'load', state: fresh })
     } catch (e) {
       errorRef.current((e as Error).message)
@@ -90,7 +91,11 @@ export function useBoard(onError: (msg: string) => void) {
       raw(a)
       switch (a.type) {
         case 'move':
-          if (!a.local) api.moveCard(a.cardId, a.toColumn, a.toIndex).catch(fail)
+          if (!a.local) {
+            // Save pending edits first (e.g. the approval comment) so they arrive before the move.
+            if (pending.current.has(a.cardId)) flush(a.cardId)
+            api.moveCard(a.cardId, a.toColumn, a.toIndex, a.review).catch(fail)
+          }
           break
         case 'add':
           api.addCard(a.columnId, a.card).catch(fail)

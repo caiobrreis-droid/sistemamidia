@@ -6,18 +6,24 @@ import {
   ChevronDown,
   History as HistoryIcon,
   ImagePlus,
+  Hash,
   Layers,
+  Link2,
   ListChecks,
   MessageCircle,
+  Paperclip,
   Plus,
   Send,
+  Sparkles,
   Trash2,
   Users,
   X,
 } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { BoardState, Card, CardEvent, Mandato, Prioridade } from '../types'
-import { FORMATO_GRUPOS, formatosOf, MANDATOS } from '../data/constants'
+import { FORMATO_GRUPOS, formatosOf, MANDATOS, missingSteps } from '../data/constants'
+import { Attachments, VoiceNotes } from './Attachments'
+import { Caption, PostLinks, ReviewBar, WorkLinks } from './Publication'
 import { findColumnOf, uid, type Action } from '../store'
 import { api } from '../api'
 import { formatDateTime, timeAgo } from '../utils'
@@ -30,6 +36,8 @@ interface Props {
   currentUserId: string
   dispatch: (a: Action) => void
   onClose: () => void
+  /** Attachments live on the server: refetch the board after an upload or delete. */
+  onFilesChanged: () => void
 }
 
 const PRIORIDADES: { id: Prioridade; label: string }[] = [
@@ -38,7 +46,7 @@ const PRIORIDADES: { id: Prioridade; label: string }[] = [
   { id: 'alta', label: 'Urgente' },
 ]
 
-export function CardModal({ card, state, currentUserId, dispatch, onClose }: Props) {
+export function CardModal({ card, state, currentUserId, dispatch, onClose, onFilesChanged }: Props) {
   const patch = (p: Partial<Card>) => dispatch({ type: 'update', card: { ...card, ...p } })
   const column = findColumnOf(state, card.id)
   const [newItem, setNewItem] = useState('')
@@ -74,6 +82,29 @@ export function CardModal({ card, state, currentUserId, dispatch, onClose }: Pro
     patch({ comments: [...card.comments, { id: uid(), authorId: currentUserId, text: t, createdAt: new Date().toISOString() }] })
     setComment('')
   }
+
+  // Approval: leave a note in the conversation and move the card; the server notifies the team.
+  const review = (decision: 'approved' | 'changes', note = '') => {
+    const text = decision === 'approved' ? '✅ Aprovado' : `✏️ Ajuste pedido: ${note}`
+    patch({ comments: [...card.comments, { id: uid(), authorId: currentUserId, text, createdAt: new Date().toISOString(), review: decision }] })
+    dispatch({
+      type: 'move',
+      cardId: card.id,
+      toColumn: decision === 'approved' ? 'finalizar' : 'executar',
+      toIndex: 0,
+      review: { review: decision, note },
+    })
+  }
+
+  // Picking a format adds its ready-made checklist steps.
+  const toggleFormato = (f: string) => {
+    const atuais = formatosOf(card)
+    const on = atuais.includes(f)
+    const formatos = on ? atuais.filter((x) => x !== f) : [...atuais, f]
+    const extra = on ? [] : missingSteps([f], card.checklist).map((text) => ({ id: uid(), text, done: false }))
+    patch({ formatos, formato: undefined, ...(extra.length && { checklist: [...card.checklist, ...extra] }) })
+  }
+  const suggested = missingSteps(formatosOf(card), card.checklist)
 
   return (
     <motion.div
@@ -157,13 +188,40 @@ export function CardModal({ card, state, currentUserId, dispatch, onClose }: Pro
           />
         </div>
 
+        {/* On top so it's the first thing seen, also on phones. */}
+        {column?.id === 'aprovar' && (
+          <div className="px-5 pt-5 sm:px-8">
+            <ReviewBar onApprove={() => review('approved')} onChanges={(note) => review('changes', note)} />
+          </div>
+        )}
+
         <div className="grid gap-8 px-5 pt-6 pb-[calc(env(safe-area-inset-bottom)+32px)] sm:px-8 sm:pb-8 md:grid-cols-[1fr_260px]">
           {/* Main */}
           <div className="min-w-0 space-y-8">
 
-
             <Section icon={<Layers className="size-4" />} title="Briefing">
               <RichText value={card.description} onChange={(html) => patch({ description: html })} placeholder="Objetivo da peça, referências, texto de apoio, links…" />
+              <VoiceNotes card={card} members={state.members} onChanged={onFilesChanged} />
+            </Section>
+
+            <Section
+              icon={<Paperclip className="size-4" />}
+              title="Arquivos"
+              aside={(card.attachments?.filter((a) => !a.voice).length ?? 0) > 0 && <span className="text-[12px] text-zinc-500">vídeos, fotos e artes</span>}
+            >
+              <Attachments card={card} members={state.members} onChanged={onFilesChanged} />
+            </Section>
+
+            <Section icon={<Hash className="size-4" />} title="Legenda">
+              <Caption value={card.caption ?? ''} onChange={(caption) => patch({ caption })} />
+            </Section>
+
+            <Section icon={<Link2 className="size-4" />} title="Links de trabalho">
+              <WorkLinks links={card.links ?? []} onChange={(links) => patch({ links })} />
+            </Section>
+
+            <Section icon={<Check className="size-4" />} title="Link do post publicado">
+              <PostLinks urls={card.postUrls ?? []} onChange={(postUrls) => patch({ postUrls })} />
             </Section>
 
             <Section
@@ -197,6 +255,15 @@ export function CardModal({ card, state, currentUserId, dispatch, onClose }: Pro
                   </li>
                 ))}
               </ul>
+              {card.checklist.length === 0 && suggested.length > 0 && (
+                <button
+                  onClick={() => patch({ checklist: [...card.checklist, ...suggested.map((text) => ({ id: uid(), text, done: false }))] })}
+                  className="mt-2 flex w-full items-center gap-2 rounded-xl bg-emerald-400/[0.07] px-3 py-2 text-left text-[12.5px] text-emerald-200 ring-1 ring-emerald-400/20 transition-colors hover:bg-emerald-400/[0.12]"
+                >
+                  <Sparkles className="size-3.5 shrink-0" />
+                  <span className="min-w-0 flex-1 truncate">Adicionar etapas de {formatosOf(card).join(', ')}: {suggested.join(', ')}</span>
+                </button>
+              )}
               <div className="mt-2 flex items-center gap-2 rounded-xl px-2 py-1.5">
                 <Plus className="size-4 text-zinc-600" />
                 <input
@@ -285,10 +352,9 @@ export function CardModal({ card, state, currentUserId, dispatch, onClose }: Pro
                     <p className="mb-1.5 text-[11px] text-zinc-500">{g.titulo}</p>
                     <div className="flex flex-wrap gap-1.5">
                       {g.itens.map((f) => {
-                        const atuais = formatosOf(card)
-                        const on = atuais.includes(f)
+                        const on = formatosOf(card).includes(f)
                         return (
-                          <Chip key={f} active={on} onClick={() => patch({ formatos: on ? atuais.filter((x) => x !== f) : [...atuais, f], formato: undefined })}>
+                          <Chip key={f} active={on} onClick={() => toggleFormato(f)}>
                             {on && <Check className="-ml-0.5 mr-1 inline size-3" strokeWidth={3} />}
                             {f}
                           </Chip>
@@ -451,6 +517,15 @@ const VERB: Record<string, string> = {
   move: 'moveu',
   edit: 'editou',
   comment: 'comentou',
+  attach: 'enviou',
+  detach: 'excluiu',
+}
+
+function describeEvent(ev: CardEvent) {
+  if (ev.kind === 'review') return ev.detail.decision === 'approved' ? 'aprovou' : `pediu ajuste${ev.detail.note ? `: “${ev.detail.note}”` : ''}`
+  if (ev.kind === 'attach') return ev.detail.voice ? 'gravou um áudio' : `enviou ${ev.detail.name ?? 'um arquivo'}`
+  if (ev.kind === 'detach') return `excluiu ${ev.detail.name ?? 'um arquivo'}`
+  return VERB[ev.kind] ?? ev.kind
 }
 
 /** Who changed this card and when (loaded from the server). */
@@ -483,7 +558,7 @@ function History({ cardId, members, version }: { cardId: string; members: BoardS
               <li key={ev.id} className="relative">
                 <span className="absolute top-1.5 -left-[21px] size-2 rounded-full bg-zinc-600 ring-4 ring-ink-900" />
                 <p className="text-[13px] text-zinc-300">
-                  <span className="font-medium text-white">{who?.name ?? ev.userName ?? 'Alguém'}</span> {VERB[ev.kind] ?? ev.kind}
+                  <span className="font-medium text-white">{who?.name ?? ev.userName ?? 'Alguém'}</span> {describeEvent(ev)}
                   {ev.kind === 'move' && ev.detail.from && (
                     <>
                       {' '}

@@ -41,6 +41,27 @@ export interface Comment {
   authorId: string
   text: string
   createdAt: string
+  /** Set when the comment came from the Aprovar / Pedir ajuste buttons. */
+  review?: 'approved' | 'changes'
+}
+
+/** A file attached to a card. Stored by the server, read-only on the client. */
+export interface Attachment {
+  id: string
+  cardId: string
+  userId: string | null
+  name: string
+  mime: string
+  size: number
+  /** Voice note recorded in the briefing. */
+  voice: boolean
+  createdAt: string
+  url: string
+}
+
+export interface WorkLink {
+  id: string
+  url: string
 }
 
 export interface Card {
@@ -63,6 +84,14 @@ export interface Card {
   cover?: string
   coverTheme: number
   createdAt: string
+  /** Instagram caption + hashtags. */
+  caption?: string
+  /** Drive, Canva, CapCut… */
+  links?: WorkLink[]
+  /** Links of the published posts. */
+  postUrls?: string[]
+  /** Filled by the server from the attachments table. */
+  attachments?: Attachment[]
 }
 
 /** One entry of a card's change history. */
@@ -70,8 +99,8 @@ export interface CardEvent {
   id: string
   userId: string
   userName?: string
-  kind: 'create' | 'move' | 'edit' | 'comment'
-  detail: { from?: string; to?: string; fields?: string[] }
+  kind: 'create' | 'move' | 'edit' | 'comment' | 'attach' | 'detach' | 'review'
+  detail: { from?: string; to?: string; fields?: string[]; name?: string; voice?: boolean; decision?: 'approved' | 'changes'; note?: string }
   createdAt: string
 }
 

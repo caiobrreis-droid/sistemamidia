@@ -1,6 +1,6 @@
 import clsx from 'clsx'
 import { AnimatePresence } from 'motion/react'
-import { AlertTriangle, CalendarClock, Plus, Search, Sparkles } from 'lucide-react'
+import { AlertTriangle, CalendarClock, CalendarDays, Kanban, ListTodo, Plus, Search, Sparkles } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Board } from './components/Board'
 import { CardModal } from './components/CardModal'
@@ -18,6 +18,23 @@ import type { Background, Card, Mandato, Member, Prefs } from './types'
 import { setTheme, useTheme, type Theme } from './theme'
 import { dueStatus } from './utils'
 import { plainText } from './components/RichText'
+import { CalendarView, MyTasks } from './components/Views'
+import { clearSharedFiles, readSharedFiles, ShareInbox } from './components/ShareInbox'
+
+type View = 'quadro' | 'agenda' | 'minhas'
+const VIEWS: { id: View; label: string; icon: React.ReactNode }[] = [
+  { id: 'quadro', label: 'Quadro', icon: <Kanban className="size-3.5" /> },
+  { id: 'agenda', label: 'Agenda', icon: <CalendarDays className="size-3.5" /> },
+  { id: 'minhas', label: 'Minhas tarefas', icon: <ListTodo className="size-3.5" /> },
+]
+const savedView = (): View => {
+  try {
+    const v = localStorage.getItem('sm-view')
+    return v === 'agenda' || v === 'minhas' ? v : 'quadro'
+  } catch {
+    return 'quadro'
+  }
+}
 
 type Filtro = 'TODOS' | Mandato
 
@@ -54,6 +71,16 @@ export function Workspace({ user, onLogout }: { user: Member; onLogout: () => vo
   const [filtro, setFiltro] = useState<Filtro>('TODOS')
   const [query, setQuery] = useState('')
   const [people, setPeople] = useState<string[]>([])
+  const [view, setViewState] = useState<View>(savedView)
+  const setView = (v: View) => {
+    setViewState(v)
+    try {
+      localStorage.setItem('sm-view', v)
+    } catch {
+      /* private mode */
+    }
+  }
+  const [shared, setShared] = useState<{ files: File[]; text: string } | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
 
   const doneIds = useMemo(() => new Set(state?.columns.find((c) => c.id === 'concluido')?.cardIds), [state?.columns])
@@ -79,8 +106,7 @@ export function Workspace({ user, onLogout }: { user: Member; onLogout: () => vo
     }
   }, [state?.cards, doneIds])
 
-  const quickAdd = (columnId: string, title: string) => {
-    const card: Card = {
+  const blankCard = (title: string): Card => ({
       id: uid(),
       title,
       description: '',
@@ -92,8 +118,19 @@ export function Workspace({ user, onLogout }: { user: Member; onLogout: () => vo
       comments: [],
       coverTheme: Math.floor(Math.random() * 6),
       createdAt: new Date().toISOString(),
-    }
+  })
+
+  const quickAdd = (columnId: string, title: string) => {
+    const card = blankCard(title)
     dispatch({ type: 'add', columnId, card })
+    return card.id
+  }
+
+  // Used when files arrive from the phone's share sheet: the card must exist before uploading.
+  const createCardNow = async (title: string) => {
+    const card = blankCard(title)
+    await api.addCard('planejar', card)
+    await reload()
     return card.id
   }
 
@@ -121,6 +158,15 @@ export function Workspace({ user, onLogout }: { user: Member; onLogout: () => vo
       if (id) setOpenId(id)
     }
     openFrom(location.href)
+    // Files shared from the gallery (Android) land here via the service worker.
+    if (new URL(location.href).searchParams.has('share')) {
+      readSharedFiles()
+        .then((r) => {
+          if (r.files.length) setShared(r)
+          else clearSharedFiles()
+        })
+        .catch(() => {})
+    }
     if (location.search) history.replaceState(null, '', location.pathname)
     const onMsg = (e: MessageEvent) => e.data?.type === 'open' && openFrom(e.data.url)
     navigator.serviceWorker?.addEventListener('message', onMsg)
@@ -222,6 +268,31 @@ export function Workspace({ user, onLogout }: { user: Member; onLogout: () => vo
         </label>
 
         <div className="no-scrollbar -mx-4 flex items-center gap-2 overflow-x-auto px-4 sm:mx-0 sm:w-full sm:flex-wrap sm:gap-3 sm:overflow-visible sm:px-0">
+          <div className="glass flex shrink-0 rounded-full p-1 ring-1 ring-white/[0.08]" role="tablist" aria-label="Visualização">
+            {VIEWS.map((v) => (
+              <button
+                key={v.id}
+                role="tab"
+                aria-selected={view === v.id}
+                onClick={() => setView(v.id)}
+                className={clsx(
+                  'flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12.5px] font-medium whitespace-nowrap transition-colors',
+                  view === v.id ? 'bg-white text-ink-950' : 'text-zinc-500 hover:text-zinc-200',
+                )}
+              >
+                {v.icon}
+                {v.id === 'minhas' ? (
+                  <>
+                    <span className="sm:hidden">Minhas</span>
+                    <span className="hidden sm:inline">{v.label}</span>
+                  </>
+                ) : (
+                  v.label
+                )}
+              </button>
+            ))}
+          </div>
+
           <div className="glass flex shrink-0 rounded-full p-1 ring-1 ring-white/[0.08]">
             {(['TODOS', 'JC', 'AM'] as Filtro[]).map((f) => (
               <button
@@ -268,7 +339,9 @@ export function Workspace({ user, onLogout }: { user: Member; onLogout: () => vo
       </header>
 
       <main className="min-h-0 flex-1">
-        <Board state={state} dispatch={dispatch} visible={visible} onOpen={setOpenId} onQuickAdd={quickAdd} onCancel={reload} />
+        {view === 'quadro' && <Board state={state} dispatch={dispatch} visible={visible} onOpen={setOpenId} onQuickAdd={quickAdd} onCancel={reload} />}
+        {view === 'agenda' && <CalendarView state={state} visible={visible} onOpen={setOpenId} />}
+        {view === 'minhas' && <MyTasks state={state} visible={visible} onOpen={setOpenId} userId={CURRENT_USER} />}
       </main>
 
       {/* Phones: floating "new card" button above the home indicator. */}
@@ -281,9 +354,24 @@ export function Workspace({ user, onLogout }: { user: Member; onLogout: () => vo
       </button>
 
       <AnimatePresence>
-        {openCard && <CardModal key={openCard.id} card={openCard} state={state} currentUserId={CURRENT_USER} dispatch={dispatch} onClose={close} />}
+        {openCard && <CardModal key={openCard.id} card={openCard} state={state} currentUserId={CURRENT_USER} dispatch={dispatch} onClose={close} onFilesChanged={reload} />}
       </AnimatePresence>
       <AnimatePresence>{themeOpen && <ThemePanel bg={bg} theme={theme} onTheme={changeTheme} onChange={changeBg} onClose={() => setThemeOpen(false)} onError={toast} />}</AnimatePresence>
+      <AnimatePresence>
+        {shared && (
+          <ShareInbox
+            files={shared.files}
+            text={shared.text}
+            state={state}
+            createCard={createCardNow}
+            onError={toast}
+            onDone={(id) => {
+              setShared(null)
+              if (id) (reload(), setOpenId(id))
+            }}
+          />
+        )}
+      </AnimatePresence>
       <AnimatePresence>{teamOpen && <TeamModal user={user} members={state.members} onClose={() => setTeamOpen(false)} onError={toast} onChanged={reload} />}</AnimatePresence>
     </div>
   )

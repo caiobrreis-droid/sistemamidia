@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url'
 import { hashPassword, id, migrate, pickColor, pool, verifyPassword } from './db.js'
 import { changedFields, deleteEvents, listEvents, migrateHistory, recordEdit, recordEvent } from './history.js'
 import { migratePush, notifyUsers, publicKey, removeSubscription, saveSubscription, stageMessage } from './push.js'
+import { attachmentsByCard, deleteAttachment, deleteCardFiles, getAttachment, MAX_FILE_BYTES, migrateFiles, saveUpload } from './files.js'
+import { migrateReminders, startReminders } from './reminders.js'
 
 const others = (ids, me) => (Array.isArray(ids) ? ids : []).filter((x) => x && x !== me)
 const firstName = (u) => String(u.name || '').split(' ')[0]
@@ -113,10 +115,11 @@ app.get('/api/events', auth, (req, res) => {
 
 // ---------- board ----------
 app.get('/api/board', auth, wrap(async (_req, res) => {
-  const [cols, cards, users] = await Promise.all([
+  const [cols, cards, users, files] = await Promise.all([
     pool.query('SELECT * FROM board_columns ORDER BY position'),
     pool.query('SELECT id, column_id, data FROM cards ORDER BY column_id, position'),
     pool.query('SELECT * FROM users ORDER BY created_at'),
+    attachmentsByCard(),
   ])
   const columns = cols.rows.map((c) => ({
     id: c.id, title: c.title, hint: c.hint, accent: c.accent,
@@ -124,7 +127,7 @@ app.get('/api/board', auth, wrap(async (_req, res) => {
   }))
   res.json({
     columns,
-    cards: Object.fromEntries(cards.rows.map((k) => [k.id, { ...k.data, id: k.id }])),
+    cards: Object.fromEntries(cards.rows.map((k) => [k.id, { ...k.data, id: k.id, attachments: files[k.id] || [] }])),
     members: users.rows.map(publicUser),
   })
 }))
@@ -155,8 +158,9 @@ async function tx(fn) {
   }
 }
 
+/** Card data as stored: without the id (it's the row key) and attachments (they have their own table). */
 const cleanCard = (c) => {
-  const { id: _id, ...data } = c || {}
+  const { id: _id, attachments: _files, ...data } = c || {}
   return data
 }
 
@@ -196,7 +200,8 @@ app.put('/api/cards/:id', auth, wrap(async (req, res) => {
   notifyUsers(added, { title: 'Você foi incluído em uma pauta', body: `${next.title} · por ${firstName(req.user)}`, url, tag })
   const newComments = (next.comments || []).slice((prev.comments || []).length)
   const last = newComments.at(-1)
-  if (last) {
+  // Approval comments are announced by the move itself.
+  if (last && !last.review) {
     recordEvent(req.params.id, req.user, 'comment')
     notifyUsers(others(next.memberIds, req.user.id).filter((m) => !added.includes(m)), {
       title: `💬 ${firstName(req.user)} comentou`,
@@ -208,7 +213,7 @@ app.put('/api/cards/:id', auth, wrap(async (req, res) => {
 }))
 
 app.post('/api/cards/:id/move', auth, wrap(async (req, res) => {
-  const { toColumn, toIndex } = req.body || {}
+  const { toColumn, toIndex, review, note } = req.body || {}
   const { rows } = await pool.query('SELECT column_id, data FROM cards WHERE id = $1', [req.params.id])
   if (!rows[0]) return res.status(404).json({ error: 'Cartão não encontrado' })
   await tx((c) => place(c, req.params.id, String(toColumn), Number(toIndex) || 0))
@@ -219,12 +224,19 @@ app.post('/api/cards/:id/move', auth, wrap(async (req, res) => {
   if (rows[0].column_id !== String(toColumn)) {
     const card = rows[0].data || {}
     const titles = Object.fromEntries((await pool.query('SELECT id, title FROM board_columns')).rows.map((r) => [r.id, r.title]))
-    recordEvent(req.params.id, req.user, 'move', { from: titles[rows[0].column_id], to: titles[String(toColumn)] })
-    notifyUsers(others(card.memberIds, req.user.id), {
-      ...stageMessage(String(toColumn), card.title, firstName(req.user)),
-      url: cardUrl(req.params.id),
-      tag: `card-${req.params.id}`,
-    })
+    const who = firstName(req.user)
+    let message = stageMessage(String(toColumn), card.title, who)
+    if (review === 'approved') {
+      recordEvent(req.params.id, req.user, 'review', { decision: 'approved' })
+      message = { title: '✅ Aprovado — pode finalizar', body: `${card.title} · por ${who}` }
+    } else if (review === 'changes') {
+      const text = String(note || '').slice(0, 300)
+      recordEvent(req.params.id, req.user, 'review', { decision: 'changes', note: text })
+      message = { title: `✏️ ${who} pediu ajuste`, body: text ? `${card.title}: ${text}` : card.title }
+    } else {
+      recordEvent(req.params.id, req.user, 'move', { from: titles[rows[0].column_id], to: titles[String(toColumn)] })
+    }
+    notifyUsers(others(card.memberIds, req.user.id), { ...message, url: cardUrl(req.params.id), tag: `card-${req.params.id}` })
   }
 }))
 
@@ -257,8 +269,58 @@ app.get('/api/cards/:id/history', auth, wrap(async (req, res) => {
 app.delete('/api/cards/:id', auth, wrap(async (req, res) => {
   await pool.query('DELETE FROM cards WHERE id = $1', [req.params.id])
   deleteEvents(req.params.id)
+  await deleteCardFiles(req.params.id)
   broadcast(req.get('x-client-id'))
   res.json({ ok: true })
+}))
+
+// ---------- attachments (videos, photos, audio) ----------
+// The body is the raw file, streamed to disk. Name and type travel in the query string.
+app.post('/api/cards/:id/files', auth, wrap(async (req, res) => {
+  const { rows } = await pool.query('SELECT data FROM cards WHERE id = $1', [req.params.id])
+  if (!rows[0]) return res.status(404).json({ error: 'Cartão não encontrado' })
+  if (Number(req.headers['content-length']) > MAX_FILE_BYTES) {
+    return res.status(413).json({ error: `Arquivo grande demais (máximo ${Math.round(MAX_FILE_BYTES / 1048576)} MB)` })
+  }
+  const name = String(req.query.name || 'arquivo').replace(/[\r\n"\\/]/g, '_').slice(0, 200) || 'arquivo'
+  const mime = /^[\w.+-]+\/[\w.+-]+$/.test(String(req.query.type)) ? String(req.query.type) : 'application/octet-stream'
+  const voice = req.query.voice === '1'
+  const out = await saveUpload(req, { cardId: req.params.id, userId: req.user.id, name, mime, voice })
+  if (out.error === 'too-large') return res.status(413).json({ error: 'Arquivo grande demais' })
+  if (out.error === 'empty') return res.status(400).json({ error: 'Arquivo vazio' })
+  broadcast(req.get('x-client-id'))
+  res.status(201).json({ attachment: out.attachment })
+
+  const card = rows[0].data || {}
+  recordEvent(req.params.id, req.user, 'attach', { name, voice })
+  notifyUsers(others(card.memberIds, req.user.id), {
+    title: voice ? `🎙️ ${firstName(req.user)} gravou um áudio` : `📎 ${firstName(req.user)} enviou um arquivo`,
+    body: `${card.title}${voice ? '' : `: ${name}`}`,
+    url: cardUrl(req.params.id),
+    tag: `card-${req.params.id}`,
+  })
+}))
+
+app.get('/api/files/:id', auth, wrap(async (req, res) => {
+  const file = await getAttachment(req.params.id)
+  if (!file) return res.status(404).json({ error: 'Arquivo não encontrado' })
+  const disposition = req.query.download ? 'attachment' : 'inline'
+  res.setHeader('Content-Type', file.mime)
+  res.setHeader('Content-Disposition', `${disposition}; filename*=UTF-8''${encodeURIComponent(file.name)}`)
+  res.setHeader('Cache-Control', 'private, max-age=31536000, immutable')
+  res.setHeader('X-Content-Type-Options', 'nosniff')
+  // sendFile answers Range requests, which phones need to play video.
+  res.sendFile(file.path, (err) => {
+    if (err && !res.headersSent) res.status(404).json({ error: 'Arquivo indisponível' })
+  })
+}))
+
+app.delete('/api/files/:id', auth, wrap(async (req, res) => {
+  const removed = await deleteAttachment(req.params.id)
+  if (!removed) return res.status(404).json({ error: 'Arquivo não encontrado' })
+  broadcast(req.get('x-client-id'))
+  res.json({ ok: true })
+  recordEvent(removed.card_id, req.user, 'detach', { name: removed.name })
 }))
 
 // ---------- team ----------
@@ -297,6 +359,9 @@ app.put('/api/me/password', auth, wrap(async (req, res) => {
   res.json({ ok: true })
 }))
 
+// Share target fallback when the service worker isn't active yet.
+app.post('/share-target', (_req, res) => res.redirect(303, '/'))
+
 app.get('/api/health', (_req, res) => res.json({ ok: true }))
 app.use('/api', (_req, res) => res.status(404).json({ error: 'Rota não encontrada' }))
 
@@ -316,4 +381,7 @@ app.use((err, _req, res, _next) => {
 await migrate()
 await migratePush()
 await migrateHistory()
+await migrateFiles()
+await migrateReminders()
+startReminders()
 app.listen(PORT, () => console.log(`Estúdio Mídia rodando na porta ${PORT}`))

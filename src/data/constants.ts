@@ -16,6 +16,50 @@ export const FORMATO_GRUPOS: { titulo: string; itens: Formato[] }[] = [
 
 export const FORMATOS: Formato[] = FORMATO_GRUPOS.flatMap((g) => g.itens)
 
+/** Ready-made checklist steps added when a format is picked. Repeated steps are added once. */
+const VIDEO = ['Roteiro', 'Gravação', 'Edição', 'Legenda', 'Capa', 'Publicar']
+const ARTE = ['Texto da arte', 'Arte', 'Revisão']
+export const CHECKLIST_MODELOS: Record<string, string[]> = {
+  Post: ['Texto da arte', 'Arte', 'Legenda', 'Publicar'],
+  Carrossel: ['Roteiro dos slides', 'Arte dos slides', 'Legenda', 'Publicar'],
+  Stories: ['Arte ou vídeo dos stories', 'Link ou figurinha', 'Publicar'],
+  Reels: VIDEO,
+  TikTok: VIDEO,
+  Live: ['Divulgar a live', 'Testar conexão e áudio', 'Transmitir', 'Salvar a gravação'],
+  Enquete: ['Pergunta e opções', 'Arte', 'Publicar'],
+  Vídeo: VIDEO,
+  'Vídeo institucional': ['Roteiro', 'Aprovação do roteiro', 'Gravação', 'Edição', 'Trilha e legendas', 'Publicar'],
+  Motion: ['Roteiro', 'Animação', 'Trilha', 'Publicar'],
+  'Corte de vídeo': ['Selecionar trechos', 'Edição', 'Legendas no vídeo', 'Publicar'],
+  Podcast: ['Pauta', 'Gravação', 'Edição', 'Publicar'],
+  'Spot de rádio': ['Texto', 'Locução', 'Edição', 'Enviar para a rádio'],
+  Arte: ARTE,
+  Banner: ARTE,
+  Thumbnail: ARTE,
+  Convite: ARTE,
+  'Card de WhatsApp': [...ARTE, 'Enviar nas listas'],
+  Impresso: [...ARTE, 'Enviar para a gráfica'],
+  Outdoor: [...ARTE, 'Enviar para a gráfica'],
+  Cobertura: ['Confirmar local e horário', 'Bateria e cartão de memória', 'Fotos', 'Vídeos', 'Enviar o material'],
+  Fotos: ['Fotografar', 'Selecionar e tratar', 'Enviar o material'],
+  Release: ['Apuração', 'Texto', 'Revisão', 'Enviar para a imprensa'],
+  'Matéria para site': ['Texto', 'Fotos', 'Revisão', 'Publicar no site'],
+  Legenda: ['Texto', 'Revisão'],
+  Agenda: ['Confirmar compromissos', 'Arte', 'Publicar'],
+}
+
+/** Checklist items a format would add that the card doesn't have yet. */
+export function missingSteps(formatos: Formato[], existing: { text: string }[]) {
+  const have = new Set(existing.map((i) => i.text.trim().toLowerCase()))
+  const out: string[] = []
+  for (const f of formatos)
+    for (const step of CHECKLIST_MODELOS[f] ?? []) {
+      const k = step.toLowerCase()
+      if (!have.has(k)) (have.add(k), out.push(step))
+    }
+  return out
+}
+
 /** Formats of a card, also for older cards that stored only one. */
 export function formatosOf(card: { formato?: Formato; formatos?: Formato[] }): Formato[] {
   if (card.formatos?.length) return card.formatos
