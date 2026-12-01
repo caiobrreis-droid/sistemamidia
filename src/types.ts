@@ -16,7 +16,7 @@ export interface Member {
 export type BackgroundSource =
   | { kind: 'preset'; id: string }
   | { kind: 'color'; color: string }
-  | { kind: 'image'; url: string }
+  | { kind: 'image'; url: string; /** average brightness 0–1, measured on upload */ luma?: number }
 
 export interface Background {
   source: BackgroundSource
@@ -27,6 +27,7 @@ export interface Background {
 
 export interface Prefs {
   background?: Background
+  theme?: 'light' | 'dark'
 }
 
 export interface ChecklistItem {
@@ -51,11 +52,23 @@ export interface Card {
   prioridade: Prioridade
   start?: string
   due?: string
+  /** Delivery time, "HH:MM" */
+  dueTime?: string
   memberIds: string[]
   checklist: ChecklistItem[]
   comments: Comment[]
   cover?: string
   coverTheme: number
+  createdAt: string
+}
+
+/** One entry of a card's change history. */
+export interface CardEvent {
+  id: string
+  userId: string
+  userName?: string
+  kind: 'create' | 'move' | 'edit' | 'comment'
+  detail: { from?: string; to?: string; fields?: string[] }
   createdAt: string
 }
 

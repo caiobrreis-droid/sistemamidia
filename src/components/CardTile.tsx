@@ -6,6 +6,7 @@ import type { Card, Member } from '../types'
 import { COVER_THEMES, MANDATOS } from '../data/constants'
 import { DUE_STYLES, dueStatus, formatRange } from '../utils'
 import { AvatarStack } from './Avatar'
+import { plainText } from './RichText'
 
 interface Props {
   card: Card
@@ -31,7 +32,7 @@ export function SortableCard(props: Props) {
 
 export function CardTile({ card, members, done, onOpen, overlay }: Props & { overlay?: boolean }) {
   const m = MANDATOS[card.mandato]
-  const status = dueStatus(card.due, done)
+  const status = dueStatus(card.due, done, card.dueTime)
   const checked = card.checklist.filter((i) => i.done).length
   const assignees = members.filter((mb) => card.memberIds.includes(mb.id))
 
@@ -54,12 +55,12 @@ export function CardTile({ card, members, done, onOpen, overlay }: Props & { ove
         ) : (
           <div className={clsx('size-full bg-gradient-to-br', COVER_THEMES[card.coverTheme % COVER_THEMES.length])}>
             <div className="absolute inset-0 bg-[radial-gradient(circle_at_80%_10%,rgb(255_255_255/0.25),transparent_50%)]" />
-            <span className="absolute bottom-2 left-3 font-display text-2xl italic leading-none text-white/90 drop-shadow">{card.formato}</span>
+            <span className="absolute bottom-2 left-3 font-display text-2xl italic leading-none text-[#fff] drop-shadow">{card.formato}</span>
           </div>
         )}
         <div className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-ink-800/90 to-transparent" />
         {card.prioridade === 'alta' && (
-          <span className="absolute top-2 right-2 inline-flex items-center gap-1 rounded-full bg-black/40 px-2 py-0.5 text-[10px] font-medium text-rose-200 backdrop-blur-md">
+          <span className="absolute top-2 right-2 inline-flex items-center gap-1 rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-semibold text-[#fff] shadow-sm">
             <Flame className="size-3" /> Urgente
           </span>
         )}
@@ -83,10 +84,10 @@ export function CardTile({ card, members, done, onOpen, overlay }: Props & { ove
             {status !== 'none' && (
               <span className={clsx('inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-medium tabular-nums ring-1 ring-inset', DUE_STYLES[status])}>
                 <Clock className="size-3" />
-                {formatRange(card.start, card.due)}
+                {formatRange(card.start, card.due, card.dueTime)}
               </span>
             )}
-            {card.description && <AlignLeft className="size-3.5" aria-label="Tem descrição" />}
+            {plainText(card.description) && <AlignLeft className="size-3.5" aria-label="Tem descrição" />}
             {card.comments.length > 0 && (
               <span className="inline-flex items-center gap-1 tabular-nums">
                 <MessageCircle className="size-3.5" />

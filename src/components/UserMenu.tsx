@@ -68,7 +68,7 @@ export function UserMenu({ user, onTeam, onTheme, onLogout, onError }: Props) {
             <div className="h-px bg-white/[0.06]" />
             <div className="pt-1.5">
               <button className={item} onClick={() => (setOpen(false), onTheme())}>
-                <Palette className="size-4 text-zinc-500" /> Plano de fundo
+                <Palette className="size-4 text-zinc-500" /> Aparência
               </button>
               <button className={item} onClick={() => (setOpen(false), onTeam())}>
                 <Users className="size-4 text-zinc-500" /> Equipe

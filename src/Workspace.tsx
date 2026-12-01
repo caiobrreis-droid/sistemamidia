@@ -14,8 +14,10 @@ import { UserMenu } from './components/UserMenu'
 import { useToast } from './components/Toast'
 import { MANDATOS } from './data/constants'
 import { uid, useBoard } from './store'
-import type { Background, Card, Mandato, Member } from './types'
+import type { Background, Card, Mandato, Member, Prefs } from './types'
+import { setTheme, useTheme, type Theme } from './theme'
 import { dueStatus } from './utils'
+import { plainText } from './components/RichText'
 
 type Filtro = 'TODOS' | Mandato
 
@@ -26,15 +28,28 @@ export function Workspace({ user, onLogout }: { user: Member; onLogout: () => vo
   const [teamOpen, setTeamOpen] = useState(false)
   const [themeOpen, setThemeOpen] = useState(false)
   const [bg, setBg] = useState<Background>(user.prefs?.background ?? DEFAULT_BACKGROUND)
+  const theme = useTheme()
+  const prefsRef = useRef<Prefs>({ ...user.prefs })
   const saveTimer = useRef<number | undefined>(undefined)
-  // Apply the background immediately; save it to the user's profile after a short pause.
-  const changeBg = useCallback((next: Background) => {
-    setBg(next)
-    clearTimeout(saveTimer.current)
-    saveTimer.current = window.setTimeout(() => {
-      api.savePrefs({ ...user.prefs, background: next }).catch((e: Error) => toast(e.message))
-    }, 600)
-  }, [user.prefs, toast])
+
+  // The theme saved in the profile wins over this device's cached choice.
+  useEffect(() => {
+    if (user.prefs?.theme) setTheme(user.prefs.theme)
+  }, [user.prefs?.theme])
+
+  // Apply appearance changes immediately; save them to the user's profile after a short pause.
+  const savePrefs = useCallback(
+    (patch: Prefs) => {
+      prefsRef.current = { ...prefsRef.current, ...patch }
+      clearTimeout(saveTimer.current)
+      saveTimer.current = window.setTimeout(() => {
+        api.savePrefs(prefsRef.current).catch((e: Error) => toast(e.message))
+      }, 600)
+    },
+    [toast],
+  )
+  const changeBg = useCallback((next: Background) => (setBg(next), savePrefs({ background: next })), [savePrefs])
+  const changeTheme = useCallback((t: Theme) => (setTheme(t), savePrefs({ theme: t })), [savePrefs])
   const [openId, setOpenId] = useState<string | null>(null)
   const [filtro, setFiltro] = useState<Filtro>('TODOS')
   const [query, setQuery] = useState('')
@@ -48,7 +63,7 @@ export function Workspace({ user, onLogout }: { user: Member; onLogout: () => vo
       if (filtro !== 'TODOS' && c.mandato !== filtro && c.mandato !== 'AMBOS') return false
       if (people.length && !c.memberIds.some((id) => people.includes(id))) return false
       const q = query.trim().toLowerCase()
-      return !q || c.title.toLowerCase().includes(q) || c.description.toLowerCase().includes(q)
+      return !q || c.title.toLowerCase().includes(q) || plainText(c.description).toLowerCase().includes(q)
     },
     [filtro, people, query],
   )
@@ -58,8 +73,8 @@ export function Workspace({ user, onLogout }: { user: Member; onLogout: () => vo
     const active = all.filter((c) => !doneIds.has(c.id))
     return {
       active: active.length,
-      overdue: active.filter((c) => dueStatus(c.due, false) === 'overdue').length,
-      today: active.filter((c) => dueStatus(c.due, false) === 'today').length,
+      overdue: active.filter((c) => dueStatus(c.due, false, c.dueTime) === 'overdue').length,
+      today: active.filter((c) => dueStatus(c.due, false, c.dueTime) === 'today').length,
       done: doneIds.size,
     }
   }, [state?.cards, doneIds])
@@ -132,18 +147,18 @@ export function Workspace({ user, onLogout }: { user: Member; onLogout: () => vo
 
   return (
     <div className="grain pt-safe isolate flex h-full flex-col overflow-hidden">
-      <Backdrop bg={bg} />
+      <Backdrop bg={bg} theme={theme} />
       {/* Top navigation */}
       <nav className="flex items-center gap-2 px-4 pt-3 sm:gap-3 sm:px-8 sm:pt-5">
         <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
           <img src="/favicon.svg" alt="" className="size-9 shrink-0 rounded-xl ring-1 ring-white/10" />
           <div className="min-w-0 leading-tight">
-            <p className="truncate text-[14px] font-semibold tracking-tight text-white sm:text-[13px]">Estúdio Mídia</p>
-            <p className="hidden truncate text-[11px] text-zinc-500 sm:block">Julio Cezar · Aurelina Medeiros</p>
+            <p className="on-bg truncate text-[14px] font-semibold tracking-tight sm:text-[13px]">Estúdio Mídia</p>
+            <p className="on-bg-muted hidden truncate text-[11px] sm:block">Julio Cezar · Aurelina Medeiros</p>
           </div>
         </div>
 
-        <label className="ml-auto hidden h-10 w-full max-w-sm items-center gap-2.5 rounded-full bg-white/[0.04] px-4 ring-1 ring-white/[0.07] transition-colors focus-within:bg-white/[0.06] focus-within:ring-white/15 md:flex">
+        <label className="glass ml-auto hidden h-10 w-full max-w-sm items-center gap-2.5 rounded-full px-4 ring-1 ring-white/[0.08] transition-colors focus-within:ring-white/20 md:flex">
           <Search className="size-4 text-zinc-500" />
           <input
             ref={searchRef}
@@ -180,10 +195,10 @@ export function Workspace({ user, onLogout }: { user: Member; onLogout: () => vo
       {/* Hero */}
       <header className="space-y-4 px-4 pt-5 pb-4 sm:flex sm:flex-wrap sm:items-end sm:gap-x-10 sm:gap-y-5 sm:space-y-0 sm:px-8 sm:pt-8 sm:pb-6">
         <div>
-          <p className="flex items-center gap-1.5 text-[12px] font-medium text-emerald-300/90">
+          <p className="on-bg flex items-center gap-1.5 text-[12.5px] font-medium">
             <Sparkles className="size-3.5" /> {greeting}, {user.name.split(' ')[0]}
           </p>
-          <h1 className="mt-1 font-display text-[40px] leading-none tracking-tight text-white sm:text-6xl">
+          <h1 className="on-bg mt-1 font-display text-[40px] leading-none tracking-tight sm:text-6xl">
             Quadro de <em className="bg-gradient-to-r from-emerald-300 to-sky-300 bg-clip-text text-transparent">produção</em>
           </h1>
         </div>
@@ -196,7 +211,7 @@ export function Workspace({ user, onLogout }: { user: Member; onLogout: () => vo
         </dl>
 
         {/* Search on phones (desktop has it in the top bar). */}
-        <label className="flex h-11 items-center gap-2.5 rounded-2xl bg-white/[0.04] px-4 ring-1 ring-white/[0.07] focus-within:ring-white/15 md:hidden">
+        <label className="glass flex h-11 items-center gap-2.5 rounded-2xl px-4 ring-1 ring-white/[0.08] focus-within:ring-white/20 md:hidden">
           <Search className="size-4 text-zinc-500" />
           <input
             value={query}
@@ -207,7 +222,7 @@ export function Workspace({ user, onLogout }: { user: Member; onLogout: () => vo
         </label>
 
         <div className="no-scrollbar -mx-4 flex items-center gap-2 overflow-x-auto px-4 sm:mx-0 sm:w-full sm:flex-wrap sm:gap-3 sm:overflow-visible sm:px-0">
-          <div className="flex shrink-0 rounded-full bg-white/[0.04] p-1 ring-1 ring-white/[0.07]">
+          <div className="glass flex shrink-0 rounded-full p-1 ring-1 ring-white/[0.08]">
             {(['TODOS', 'JC', 'AM'] as Filtro[]).map((f) => (
               <button
                 key={f}
@@ -224,7 +239,7 @@ export function Workspace({ user, onLogout }: { user: Member; onLogout: () => vo
             ))}
           </div>
 
-          <div className="flex shrink-0 items-center gap-1 rounded-full bg-white/[0.04] p-1 ring-1 ring-white/[0.07]">
+          <div className="glass flex shrink-0 items-center gap-1 rounded-full p-1 ring-1 ring-white/[0.08]">
             {state.members.map((m) => {
               const on = people.includes(m.id)
               return (
@@ -244,7 +259,7 @@ export function Workspace({ user, onLogout }: { user: Member; onLogout: () => vo
           {hasFilters && (
             <button
               onClick={() => (setFiltro('TODOS'), setPeople([]), setQuery(''))}
-              className="shrink-0 px-1 text-[12.5px] whitespace-nowrap text-zinc-500 underline-offset-4 hover:text-zinc-200 hover:underline"
+              className="on-bg-muted shrink-0 px-1 text-[12.5px] whitespace-nowrap underline-offset-4 hover:underline"
             >
               Limpar filtros
             </button>
@@ -268,7 +283,7 @@ export function Workspace({ user, onLogout }: { user: Member; onLogout: () => vo
       <AnimatePresence>
         {openCard && <CardModal key={openCard.id} card={openCard} state={state} currentUserId={CURRENT_USER} dispatch={dispatch} onClose={close} />}
       </AnimatePresence>
-      <AnimatePresence>{themeOpen && <ThemePanel bg={bg} onChange={changeBg} onClose={() => setThemeOpen(false)} onError={toast} />}</AnimatePresence>
+      <AnimatePresence>{themeOpen && <ThemePanel bg={bg} theme={theme} onTheme={changeTheme} onChange={changeBg} onClose={() => setThemeOpen(false)} onError={toast} />}</AnimatePresence>
       <AnimatePresence>{teamOpen && <TeamModal user={user} members={state.members} onClose={() => setTeamOpen(false)} onError={toast} onChanged={reload} />}</AnimatePresence>
     </div>
   )
@@ -276,7 +291,7 @@ export function Workspace({ user, onLogout }: { user: Member; onLogout: () => vo
 
 function Stat({ label, short, value, icon, tone }: { label: string; short: string; value: number; icon?: React.ReactNode; tone?: 'amber' | 'rose' | 'emerald' }) {
   return (
-    <div className="min-w-0 rounded-2xl bg-white/[0.03] px-3 py-2.5 ring-1 ring-white/[0.06] sm:min-w-[104px] sm:px-4 sm:py-3">
+    <div className="glass min-w-0 rounded-2xl px-3 py-2.5 ring-1 ring-white/[0.08] sm:min-w-[104px] sm:px-4 sm:py-3">
       <dt className="flex items-center gap-1.5 truncate text-[11px] text-zinc-500">
         <span className="hidden sm:contents">{icon}</span>
         <span className="sm:hidden">{short}</span>

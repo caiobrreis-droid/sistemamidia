@@ -15,6 +15,127 @@ html {
   color-scheme: dark;
 }
 
+/*
+ * Light theme. The UI is written with dark-theme utilities (text-white, bg-white/[.04], ink-*, zinc-*);
+ * Tailwind compiles those to CSS variables, so remapping the variables flips the whole interface:
+ * "white" becomes the ink color used for text and subtle overlays, ink-* become light surfaces,
+ * and the zinc text scale is reversed. Bright accent shades get darker variants for contrast.
+ */
+:root[data-theme='light'] {
+  color-scheme: light;
+  --color-white: #111318;
+  --color-ink-950: #f3f4f7;
+  --color-ink-900: #ffffff;
+  --color-ink-850: #f8f9fb;
+  --color-ink-800: #ffffff;
+  --color-ink-700: #f1f2f5;
+  --color-zinc-100: #18181b;
+  --color-zinc-200: #27272a;
+  --color-zinc-300: #3f3f46;
+  --color-zinc-400: #52525b;
+  --color-zinc-500: #6b6b74;
+  --color-zinc-600: #9a9aa3;
+  --color-zinc-700: #d4d4d8;
+  --color-emerald-100: #065f46;
+  --color-emerald-200: #047857;
+  --color-emerald-300: #059669;
+  --color-emerald-400: #059669;
+  --color-sky-300: #0369a1;
+  --color-amber-100: #92400e;
+  --color-amber-200: #b45309;
+  --color-rose-200: #be123c;
+  --color-rose-300: #e11d48;
+}
+
+/*
+ * Glass panels: everything that holds text gets an opaque-enough surface,
+ * so it stays readable over any background photo.
+ */
+.glass {
+  background: color-mix(in oklab, var(--color-ink-900) 78%, transparent);
+  backdrop-filter: blur(20px) saturate(140%);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+}
+.glass-strong {
+  background: color-mix(in oklab, var(--color-ink-900) 88%, transparent);
+  backdrop-filter: blur(24px) saturate(140%);
+  -webkit-backdrop-filter: blur(24px) saturate(140%);
+}
+
+/* Text placed directly on the background follows the background's brightness (set on <html> by the app). */
+:root {
+  --on-bg: #ffffff;
+  --on-bg-muted: rgb(255 255 255 / 0.72);
+  --on-bg-shadow: rgb(0 0 0 / 0.55);
+}
+:root[data-bg-tone='light'] {
+  --on-bg: #111318;
+  --on-bg-muted: rgb(17 19 24 / 0.7);
+  --on-bg-shadow: rgb(255 255 255 / 0.6);
+}
+.on-bg {
+  color: var(--on-bg);
+  text-shadow: 0 1px 14px var(--on-bg-shadow);
+}
+.on-bg-muted {
+  color: var(--on-bg-muted);
+  text-shadow: 0 1px 10px var(--on-bg-shadow);
+}
+
+/* Briefing editor content */
+.rich-text {
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--color-zinc-200);
+}
+.rich-text > * + * {
+  margin-top: 0.5em;
+}
+.rich-text ul {
+  list-style: disc;
+  padding-left: 1.4em;
+}
+.rich-text ol {
+  list-style: decimal;
+  padding-left: 1.4em;
+}
+.rich-text li + li {
+  margin-top: 0.2em;
+}
+.rich-text blockquote {
+  border-left: 3px solid var(--color-emerald-400);
+  padding-left: 0.9em;
+  color: var(--color-zinc-400);
+}
+.rich-text a {
+  color: var(--color-sky-300);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.rich-text mark {
+  background: #fde047;
+  color: #111318;
+  border-radius: 3px;
+  padding: 0 2px;
+}
+.rich-text strong {
+  font-weight: 700;
+  color: var(--color-white);
+}
+
+:root[data-theme='light'] .grain::after {
+  opacity: 0.02;
+}
+
+/* Softer elevation on light surfaces. */
+:root[data-theme='light'] article {
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.06), 0 6px 16px -8px rgb(15 23 42 / 0.12);
+}
+
+:root[data-theme='light'] .scroll-thin {
+  scrollbar-color: rgb(0 0 0 / 0.12) transparent;
+}
+
 html,
 body,
 #root {

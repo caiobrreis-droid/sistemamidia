@@ -7,7 +7,7 @@ export function Avatar({ member, size = 'sm', className }: { member: Member; siz
     <span
       title={`${member.name} · ${member.role}`}
       className={clsx(
-        'inline-grid shrink-0 place-items-center rounded-full font-semibold text-ink-950 ring-2 ring-ink-850 select-none',
+        'inline-grid shrink-0 place-items-center rounded-full font-semibold text-[#0b0d12] ring-2 ring-ink-850 select-none',
         size === 'xs' && 'size-5 text-[9px]',
         size === 'sm' && 'size-6 text-[10px]',
         size === 'md' && 'size-8 text-xs',

@@ -5,16 +5,24 @@ export function formatDate(iso?: string) {
   return fmt.format(new Date(iso + 'T12:00:00')).replace('.', '')
 }
 
-export function formatRange(start?: string, due?: string) {
-  if (start && due) return `${formatDate(start)} – ${formatDate(due)}`
-  return formatDate(due || start)
+export function formatRange(start?: string, due?: string, dueTime?: string) {
+  const time = due && dueTime ? ` · ${dueTime}` : ''
+  if (start && due) return `${formatDate(start)} – ${formatDate(due)}${time}`
+  return formatDate(due || start) + time
+}
+
+const fmtDateTime = new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+export function formatDateTime(iso: string) {
+  return fmtDateTime.format(new Date(iso)).replace('.', '')
 }
 
 export type DueStatus = 'done' | 'overdue' | 'today' | 'soon' | 'later' | 'none'
 
-export function dueStatus(due: string | undefined, done: boolean): DueStatus {
+export function dueStatus(due: string | undefined, done: boolean, dueTime?: string): DueStatus {
   if (!due) return 'none'
   if (done) return 'done'
+  // With a delivery time, the card is late as soon as that moment passes.
+  if (dueTime && new Date(`${due}T${dueTime}:00`).getTime() < Date.now()) return 'overdue'
   const today = new Date()
   today.setHours(12, 0, 0, 0)
   const diff = Math.round((new Date(due + 'T12:00:00').getTime() - today.getTime()) / 86400000)

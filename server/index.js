@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { hashPassword, id, migrate, pickColor, pool, verifyPassword } from './db.js'
+import { changedFields, deleteEvents, listEvents, migrateHistory, recordEdit, recordEvent } from './history.js'
 import { migratePush, notifyUsers, publicKey, removeSubscription, saveSubscription, stageMessage } from './push.js'
 
 const others = (ids, me) => (Array.isArray(ids) ? ids : []).filter((x) => x && x !== me)
@@ -169,6 +170,7 @@ app.post('/api/cards', auth, wrap(async (req, res) => {
   })
   broadcast(req.get('x-client-id'))
   res.status(201).json({ ok: true })
+  recordEvent(card.id, req.user, 'create')
   notifyUsers(others(card.memberIds, req.user.id), {
     title: 'Você foi incluído em uma pauta',
     body: `${card.title} · por ${firstName(req.user)}`,
@@ -187,6 +189,7 @@ app.put('/api/cards/:id', auth, wrap(async (req, res) => {
 
   // Notify people newly assigned, and assignees about new comments.
   const prev = rows[0].data || {}
+  recordEdit(req.params.id, req.user, changedFields(prev, next))
   const url = cardUrl(req.params.id)
   const tag = `card-${req.params.id}`
   const added = others((next.memberIds || []).filter((m) => !(prev.memberIds || []).includes(m)), req.user.id)
@@ -194,6 +197,7 @@ app.put('/api/cards/:id', auth, wrap(async (req, res) => {
   const newComments = (next.comments || []).slice((prev.comments || []).length)
   const last = newComments.at(-1)
   if (last) {
+    recordEvent(req.params.id, req.user, 'comment')
     notifyUsers(others(next.memberIds, req.user.id).filter((m) => !added.includes(m)), {
       title: `💬 ${firstName(req.user)} comentou`,
       body: `${next.title}: ${String(last.text).slice(0, 140)}`,
@@ -214,6 +218,8 @@ app.post('/api/cards/:id/move', auth, wrap(async (req, res) => {
   // Stage changed: tell the people responsible for the card.
   if (rows[0].column_id !== String(toColumn)) {
     const card = rows[0].data || {}
+    const titles = Object.fromEntries((await pool.query('SELECT id, title FROM board_columns')).rows.map((r) => [r.id, r.title]))
+    recordEvent(req.params.id, req.user, 'move', { from: titles[rows[0].column_id], to: titles[String(toColumn)] })
     notifyUsers(others(card.memberIds, req.user.id), {
       ...stageMessage(String(toColumn), card.title, firstName(req.user)),
       url: cardUrl(req.params.id),
@@ -244,8 +250,13 @@ app.post('/api/push/test', auth, wrap(async (req, res) => {
   res.json({ ok: true })
 }))
 
+app.get('/api/cards/:id/history', auth, wrap(async (req, res) => {
+  res.json({ events: await listEvents(req.params.id) })
+}))
+
 app.delete('/api/cards/:id', auth, wrap(async (req, res) => {
   await pool.query('DELETE FROM cards WHERE id = $1', [req.params.id])
+  deleteEvents(req.params.id)
   broadcast(req.get('x-client-id'))
   res.json({ ok: true })
 }))
@@ -304,4 +315,5 @@ app.use((err, _req, res, _next) => {
 
 await migrate()
 await migratePush()
+await migrateHistory()
 app.listen(PORT, () => console.log(`Estúdio Mídia rodando na porta ${PORT}`))
