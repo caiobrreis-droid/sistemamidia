@@ -17,7 +17,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { BoardState, Card, CardEvent, Mandato, Prioridade } from '../types'
-import { FORMATOS, MANDATOS } from '../data/constants'
+import { FORMATO_GRUPOS, formatosOf, MANDATOS } from '../data/constants'
 import { findColumnOf, uid, type Action } from '../store'
 import { api } from '../api'
 import { formatDateTime, timeAgo } from '../utils'
@@ -142,7 +142,8 @@ export function CardModal({ card, state, currentUserId, dispatch, onClose }: Pro
 
         <div className="px-5 pt-4 sm:px-8">
           <p className="text-[11px] font-medium tracking-[0.14em] text-zinc-500 uppercase">
-            em <span className="text-zinc-300">{column?.title}</span> · {card.formato}
+            em <span className="text-zinc-300">{column?.title}</span>
+            {formatosOf(card).length > 0 && ` · ${formatosOf(card).join(', ')}`}
           </p>
         </div>
 
@@ -277,12 +278,24 @@ export function CardModal({ card, state, currentUserId, dispatch, onClose }: Pro
               </div>
             </Field>
 
-            <Field label="Formato">
-              <div className="flex flex-wrap gap-1.5">
-                {FORMATOS.map((f) => (
-                  <Chip key={f} active={card.formato === f} onClick={() => patch({ formato: f })}>
-                    {f}
-                  </Chip>
+            <Field label="Formatos" hint="pode marcar vários">
+              <div className="space-y-3">
+                {FORMATO_GRUPOS.map((g) => (
+                  <div key={g.titulo}>
+                    <p className="mb-1.5 text-[11px] text-zinc-500">{g.titulo}</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {g.itens.map((f) => {
+                        const atuais = formatosOf(card)
+                        const on = atuais.includes(f)
+                        return (
+                          <Chip key={f} active={on} onClick={() => patch({ formatos: on ? atuais.filter((x) => x !== f) : [...atuais, f], formato: undefined })}>
+                            {on && <Check className="-ml-0.5 mr-1 inline size-3" strokeWidth={3} />}
+                            {f}
+                          </Chip>
+                        )
+                      })}
+                    </div>
+                  </div>
                 ))}
               </div>
             </Field>
@@ -371,12 +384,13 @@ function Section({ icon, title, aside, children }: { icon: ReactNode; title: str
   )
 }
 
-function Field({ label, icon, children }: { label: string; icon?: ReactNode; children: ReactNode }) {
+function Field({ label, icon, hint, children }: { label: string; icon?: ReactNode; hint?: string; children: ReactNode }) {
   return (
     <div>
       <p className="mb-2 flex items-center gap-1.5 text-[11px] font-medium tracking-[0.12em] text-zinc-500 uppercase">
         {icon}
         {label}
+        {hint && <span className="ml-1 font-normal tracking-normal normal-case text-zinc-600">· {hint}</span>}
       </p>
       {children}
     </div>

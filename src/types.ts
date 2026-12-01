@@ -1,5 +1,5 @@
 export type Mandato = 'JC' | 'AM' | 'AMBOS'
-export type Formato = 'Post' | 'Stories' | 'Carrossel' | 'Reels' | 'Vídeo' | 'Arte' | 'Cobertura'
+export type Formato = string
 export type Prioridade = 'baixa' | 'media' | 'alta'
 
 export interface Member {
@@ -48,7 +48,10 @@ export interface Card {
   title: string
   description: string
   mandato: Mandato
-  formato: Formato
+  /** Older cards: a single format. Read with `formatosOf(card)`. */
+  formato?: Formato
+  /** One card can need several pieces (e.g. Post + Stories + Reels). */
+  formatos?: Formato[]
   prioridade: Prioridade
   start?: string
   due?: string

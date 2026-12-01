@@ -85,7 +85,7 @@ export function Workspace({ user, onLogout }: { user: Member; onLogout: () => vo
       title,
       description: '',
       mandato: filtro === 'TODOS' ? 'AMBOS' : filtro,
-      formato: 'Post',
+      formatos: ['Post'],
       prioridade: 'media',
       memberIds: [CURRENT_USER],
       checklist: [],

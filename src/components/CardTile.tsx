@@ -3,7 +3,7 @@ import { CSS } from '@dnd-kit/utilities'
 import clsx from 'clsx'
 import { AlignLeft, CheckSquare, Clock, Flame, MessageCircle } from 'lucide-react'
 import type { Card, Member } from '../types'
-import { MANDATOS } from '../data/constants'
+import { formatosOf, MANDATOS } from '../data/constants'
 import { DUE_STYLES, dueStatus, formatRange } from '../utils'
 import { AvatarStack } from './Avatar'
 import { plainText } from './RichText'
@@ -61,7 +61,16 @@ export function CardTile({ card, members, done, onOpen, overlay }: Props & { ove
             <span className={clsx('size-1.5 rounded-full', m.dot)} />
             {m.short}
           </span>
-          <span className="rounded-full bg-white/[0.04] px-2 py-0.5 text-[10.5px] font-medium text-zinc-400 ring-1 ring-inset ring-white/[0.08]">{card.formato}</span>
+          {formatosOf(card).slice(0, 2).map((f) => (
+            <span key={f} className="rounded-full bg-white/[0.04] px-2 py-0.5 text-[10.5px] font-medium text-zinc-400 ring-1 ring-inset ring-white/[0.08]">
+              {f}
+            </span>
+          ))}
+          {formatosOf(card).length > 2 && (
+            <span title={formatosOf(card).slice(2).join(', ')} className="rounded-full px-1.5 py-0.5 text-[10.5px] font-medium text-zinc-500">
+              +{formatosOf(card).length - 2}
+            </span>
+          )}
           {card.prioridade === 'alta' && (
             <span className="inline-flex items-center gap-1 rounded-full bg-rose-600 px-2 py-0.5 text-[10.5px] font-semibold text-[#fff]">
               <Flame className="size-3" /> Urgente
