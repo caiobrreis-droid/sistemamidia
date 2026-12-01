@@ -3,7 +3,7 @@ import { CSS } from '@dnd-kit/utilities'
 import clsx from 'clsx'
 import { AlignLeft, CheckSquare, Clock, Flame, MessageCircle } from 'lucide-react'
 import type { Card, Member } from '../types'
-import { COVER_THEMES, MANDATOS } from '../data/constants'
+import { MANDATOS } from '../data/constants'
 import { DUE_STYLES, dueStatus, formatRange } from '../utils'
 import { AvatarStack } from './Avatar'
 import { plainText } from './RichText'
@@ -48,32 +48,24 @@ export function CardTile({ card, members, done, onOpen, overlay }: Props & { ove
         overlay && 'rotate-[2deg] scale-[1.03] cursor-grabbing shadow-[0_30px_60px_-20px_rgb(0_0_0/0.8)] ring-white/20',
       )}
     >
-      {/* Cover */}
-      <div className="relative h-24 overflow-hidden">
-        {card.cover ? (
+      {/* Image only if someone added one */}
+      {card.cover && (
+        <div className="relative h-28 overflow-hidden">
           <img src={card.cover} alt="" className="size-full object-cover transition-transform duration-500 ease-out-quint group-hover:scale-[1.04]" draggable={false} />
-        ) : (
-          <div className={clsx('size-full bg-gradient-to-br', COVER_THEMES[card.coverTheme % COVER_THEMES.length])}>
-            <div className="absolute inset-0 bg-[radial-gradient(circle_at_80%_10%,rgb(255_255_255/0.25),transparent_50%)]" />
-            <span className="absolute bottom-2 left-3 font-display text-2xl italic leading-none text-[#fff] drop-shadow">{card.formato}</span>
-          </div>
-        )}
-        <div className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-ink-800/90 to-transparent" />
-        {card.prioridade === 'alta' && (
-          <span className="absolute top-2 right-2 inline-flex items-center gap-1 rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-semibold text-[#fff] shadow-sm">
-            <Flame className="size-3" /> Urgente
-          </span>
-        )}
-      </div>
+        </div>
+      )}
 
-      <div className="space-y-3 p-3.5 pt-2.5">
+      <div className="space-y-3 p-3.5">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className={clsx('inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10.5px] font-medium ring-1 ring-inset', m.tone)}>
             <span className={clsx('size-1.5 rounded-full', m.dot)} />
             {m.short}
           </span>
-          {card.cover && (
-            <span className="rounded-full bg-white/[0.04] px-2 py-0.5 text-[10.5px] font-medium text-zinc-400 ring-1 ring-inset ring-white/[0.08]">{card.formato}</span>
+          <span className="rounded-full bg-white/[0.04] px-2 py-0.5 text-[10.5px] font-medium text-zinc-400 ring-1 ring-inset ring-white/[0.08]">{card.formato}</span>
+          {card.prioridade === 'alta' && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-rose-600 px-2 py-0.5 text-[10.5px] font-semibold text-[#fff]">
+              <Flame className="size-3" /> Urgente
+            </span>
           )}
         </div>
 

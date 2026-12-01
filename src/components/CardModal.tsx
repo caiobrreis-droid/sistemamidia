@@ -9,7 +9,6 @@ import {
   Layers,
   ListChecks,
   MessageCircle,
-  Paintbrush,
   Plus,
   Send,
   Trash2,
@@ -18,7 +17,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { BoardState, Card, CardEvent, Mandato, Prioridade } from '../types'
-import { COVER_THEMES, FORMATOS, MANDATOS } from '../data/constants'
+import { FORMATOS, MANDATOS } from '../data/constants'
 import { findColumnOf, uid, type Action } from '../store'
 import { api } from '../api'
 import { formatDateTime, timeAgo } from '../utils'
@@ -45,16 +44,6 @@ export function CardModal({ card, state, currentUserId, dispatch, onClose }: Pro
   const [newItem, setNewItem] = useState('')
   const [comment, setComment] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
-  const [coverOpen, setCoverOpen] = useState(false)
-  const coverRef = useRef<HTMLDivElement>(null)
-
-  // Close the cover menu when clicking anywhere else.
-  useEffect(() => {
-    if (!coverOpen) return
-    const onDown = (e: MouseEvent) => !coverRef.current?.contains(e.target as Node) && setCoverOpen(false)
-    document.addEventListener('mousedown', onDown)
-    return () => document.removeEventListener('mousedown', onDown)
-  }, [coverOpen])
   const fileRef = useRef<HTMLInputElement>(null)
   const checked = card.checklist.filter((i) => i.done).length
   const progress = card.checklist.length ? Math.round((checked / card.checklist.length) * 100) : 0
@@ -105,67 +94,56 @@ export function CardModal({ card, state, currentUserId, dispatch, onClose }: Pro
         exit={{ opacity: 0, y: 8, scale: 0.98 }}
         transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
       >
-        {/* Cover */}
-        <div className="group relative h-[calc(env(safe-area-inset-top)+150px)] sm:h-52">
-          {card.cover ? (
+        {/* Header: same surface as the card. An image only appears if someone adds one. */}
+        {card.cover && (
+          <div className="relative h-[calc(env(safe-area-inset-top)+150px)] sm:h-56">
             <img src={card.cover} alt="" className="size-full object-cover" />
-          ) : (
-            <div className={clsx('size-full bg-gradient-to-br', COVER_THEMES[card.coverTheme % COVER_THEMES.length])}>
-              <div className="absolute inset-0 bg-[radial-gradient(circle_at_85%_0%,rgb(255_255_255/0.3),transparent_55%)]" />
-            </div>
+            <div className="absolute inset-0 bg-gradient-to-t from-ink-900 via-transparent to-black/25" />
+          </div>
+        )}
+        <div
+          className={clsx(
+            'flex items-center justify-between gap-2 px-5 sm:px-8',
+            card.cover ? 'absolute inset-x-0 top-[calc(env(safe-area-inset-top)+12px)] sm:top-4 sm:px-4' : 'pt-[calc(env(safe-area-inset-top)+14px)] sm:pt-6',
           )}
-          <div className="absolute inset-0 bg-gradient-to-t from-ink-900 via-ink-900/20 to-transparent" />
-          <div className="absolute top-[calc(env(safe-area-inset-top)+12px)] right-4 left-4 flex items-start justify-between gap-2">
-            {/* Cover: one clear button that opens the options. */}
-            <div ref={coverRef} className="relative">
-              <button
-                onClick={() => setCoverOpen((v) => !v)}
-                aria-expanded={coverOpen}
-                className="flex h-9 items-center gap-2 rounded-full bg-black/45 px-3.5 text-[12.5px] font-medium text-[#fff] backdrop-blur-md transition-colors hover:bg-black/60"
-              >
-                <Paintbrush className="size-3.5" /> Capa
-              </button>
-              {coverOpen && (
-                <div className="absolute top-11 left-0 z-20 w-60 rounded-2xl bg-ink-800 p-3 ring-1 ring-white/10 shadow-2xl">
-                  <p className="mb-2 text-[11px] font-medium tracking-[0.12em] text-zinc-500 uppercase">Cor da capa</p>
-                  <div className="grid grid-cols-6 gap-2">
-                    {COVER_THEMES.map((t, i) => (
-                      <button
-                        key={t}
-                        aria-label={`Cor de capa ${i + 1}`}
-                        onClick={() => patch({ coverTheme: i, cover: undefined })}
-                        className={clsx(
-                          'aspect-square rounded-lg bg-gradient-to-br ring-2 ring-offset-2 ring-offset-ink-800 transition-transform hover:scale-105',
-                          t,
-                          !card.cover && card.coverTheme === i ? 'ring-emerald-400' : 'ring-transparent',
-                        )}
-                      />
-                    ))}
-                  </div>
-                  <button
-                    onClick={() => fileRef.current?.click()}
-                    className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-white/[0.05] py-2 text-[12.5px] font-medium text-zinc-200 ring-1 ring-white/[0.08] hover:bg-white/[0.08]"
-                  >
-                    <ImagePlus className="size-4" /> {card.cover ? 'Trocar imagem' : 'Usar uma imagem'}
-                  </button>
-                  {card.cover && (
-                    <button onClick={() => patch({ cover: undefined })} className="mt-1.5 w-full rounded-xl py-1.5 text-[12px] text-zinc-500 hover:text-rose-300">
-                      Remover imagem
-                    </button>
-                  )}
-                </div>
+        >
+          <div className="flex items-center gap-1.5">
+            <button
+              onClick={() => fileRef.current?.click()}
+              className={clsx(
+                'flex h-9 items-center gap-2 rounded-full px-3.5 text-[12.5px] font-medium transition-colors',
+                card.cover ? 'bg-black/45 text-[#fff] backdrop-blur-md hover:bg-black/60' : 'text-zinc-400 ring-1 ring-white/[0.1] hover:bg-white/[0.05] hover:text-zinc-100',
               )}
-              <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => (onCover(e.target.files?.[0]), setCoverOpen(false))} />
-            </div>
-            <button onClick={onClose} aria-label="Fechar" className="grid size-9 place-items-center rounded-full bg-black/45 text-[#fff] backdrop-blur-md transition-colors hover:bg-black/60">
-              <X className="size-4" />
+            >
+              <ImagePlus className="size-4" /> {card.cover ? 'Trocar imagem' : 'Adicionar imagem'}
             </button>
+            {card.cover && (
+              <button
+                onClick={() => patch({ cover: undefined })}
+                aria-label="Remover imagem"
+                className="grid size-9 place-items-center rounded-full bg-black/45 text-[#fff] backdrop-blur-md transition-colors hover:bg-rose-600"
+              >
+                <Trash2 className="size-4" />
+              </button>
+            )}
+            <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => onCover(e.target.files?.[0])} />
           </div>
-          <div className="absolute right-5 bottom-3 left-5 sm:right-8 sm:left-8">
-            <p className="text-[11px] font-medium tracking-[0.14em] text-white/60 uppercase">
-              em <span className="text-white/90">{column?.title}</span> · {card.formato}
-            </p>
-          </div>
+          <button
+            onClick={onClose}
+            aria-label="Fechar"
+            className={clsx(
+              'grid size-9 place-items-center rounded-full transition-colors',
+              card.cover ? 'bg-black/45 text-[#fff] backdrop-blur-md hover:bg-black/60' : 'text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-100',
+            )}
+          >
+            <X className="size-4" />
+          </button>
+        </div>
+
+        <div className="px-5 pt-4 sm:px-8">
+          <p className="text-[11px] font-medium tracking-[0.14em] text-zinc-500 uppercase">
+            em <span className="text-zinc-300">{column?.title}</span> · {card.formato}
+          </p>
         </div>
 
         <div className="px-5 pt-1 sm:px-8">
